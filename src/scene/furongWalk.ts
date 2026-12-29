@@ -111,7 +111,6 @@ export async function furongWalk(
     u = 0,
     heading = 1,
     push = false,
-    sprintLock = false,
     rolled = 0,
     yaw = 0
   const togglePush = () => {
@@ -154,7 +153,6 @@ export async function furongWalk(
   function enter(side: number) {
     keys.clear()
     mobile.reset()
-    sprintLock = false
     active = !!side
     push = false
     heading = side
@@ -206,7 +204,7 @@ export async function furongWalk(
     const forward = T.MathUtils.clamp(+keys.has('KeyW') - +keys.has('KeyS') + stick.forward, -1, 1)
     const across = T.MathUtils.clamp(+keys.has('KeyA') - +keys.has('KeyD') - stick.side, -1, 1)
     yaw = T.MathUtils.clamp(yaw + (+keys.has('ArrowRight') - +keys.has('ArrowLeft')) * dt * 1.8, -1.28, 1.28)
-    const running = keys.has('ShiftLeft') || (stick.active && (stick.sprinting || sprintLock))
+    const running = keys.has('ShiftLeft') || (stick.active && stick.sprinting)
     const stride = dt * (push ? 1.6 : running ? 5 : 2.15)
     const next = T.MathUtils.clamp(t + heading * forward * stride, -9, length + 9)
     const nextU = u + across * heading * dt * 1.9
@@ -243,20 +241,8 @@ export async function furongWalk(
     glow.position.set(x, y + 3.1, z)
     glow.intensity = 21 * mix
     mobile.setActions([
-      { id: 'push', label: push ? '收车' : '推车', variant: 'primary', active: push, onPress: togglePush },
-      { id: 'turn', label: '转身', onPress: turnAround },
-      ...(!push
-        ? [
-            {
-              id: 'sprint',
-              label: '奔跑',
-              active: sprintLock || (stick.active && stick.sprinting),
-              onPress: () => {
-                sprintLock = !sprintLock
-              },
-            },
-          ]
-        : []),
+      { id: 'turn', label: '转身', row: 'core', onPress: turnAround },
+      { id: 'push', label: push ? '收车' : '推车', variant: 'primary', row: 'core', active: push, onPress: togglePush },
     ])
     setTip(
       mobile.isActive()
