@@ -241,8 +241,8 @@ export async function furongWalk(
     glow.position.set(x, y + 3.1, z)
     glow.intensity = 21 * mix
     mobile.setActions([
-      { id: 'turn', label: '转身', row: 'core', onPress: turnAround },
-      { id: 'push', label: push ? '收车' : '推车', variant: 'primary', row: 'core', active: push, onPress: togglePush },
+      { id: 'turn', label: '转身', icon: 'uturn', row: 'core', onPress: turnAround },
+      { id: 'push', label: push ? '收车' : '推车', icon: 'bike', variant: 'primary', row: 'core', active: push, onPress: togglePush },
     ])
     setTip(
       mobile.isActive()

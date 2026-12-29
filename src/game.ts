@@ -1135,46 +1135,55 @@ function frame(dt: number) {
     const actions: MobileActionSlot[] = [];
     if (busTick.riding) {
       actions.push(
-        { id: "bus-cam", label: "视角", row: "core", onPress: toggleCameraView },
-        { id: "bus-act", label: busDoorsOpen ? "下车" : "下车铃", variant: "primary", row: "core", onPress: interact },
+        { id: "bus-cam", label: "视角", icon: "eye", row: "core", onPress: toggleCameraView },
+        {
+          id: "bus-act",
+          label: busDoorsOpen ? "下车" : "下车铃",
+          icon: busDoorsOpen ? "bus" : "bell",
+          variant: "primary",
+          row: "core",
+          onPress: interact,
+        },
       );
     } else if (p.ride) {
       actions.push(
-        { id: "dismount", label: "下车", variant: "primary", row: "context", onPress: board },
-        { id: "uturn", label: "掉头", row: "core", onPress: triggerUTurn },
-        { id: "brake", label: "刹车", variant: "danger", hold: true, row: "core", onHoldChange: (h) => { mobileBrake = h; } },
+        { id: "dismount", label: "下车", icon: "bike", variant: "primary", row: "context", onPress: board },
+        { id: "uturn", label: "掉头", icon: "uturn", row: "core", onPress: triggerUTurn },
+        { id: "brake", label: "刹车", icon: "brake", variant: "danger", hold: true, row: "core", onHoldChange: (h) => { mobileBrake = h; } },
       );
     } else {
       if (openBusNear) {
-        actions.push({ id: "bus-board", label: "上车", variant: "primary", row: "context", onPress: board });
+        actions.push({ id: "bus-board", label: "上车", icon: "bus", variant: "primary", row: "context", onPress: board });
       } else if (caseOnGround) {
-        actions.push({ id: "recover-case", label: "找回行李", variant: "primary", row: "context", onPress: recoverCase });
+        actions.push({ id: "recover-case", label: "找回行李", icon: "bag", variant: "primary", row: "context", onPress: recoverCase });
       } else if ((exchange && !exchange.committed) || request >= 0) {
-        actions.push({ id: "cancel-exchange", label: "取消", variant: "danger", row: "context", onPress: declineVolunteer });
+        actions.push({ id: "cancel-exchange", label: "取消", icon: "close", variant: "danger", row: "context", onPress: declineVolunteer });
       } else if (offerVolunteer) {
         actions.push(
-          { id: "decline-offer", label: "不用了", row: "context", onPress: declineVolunteer },
-          { id: "accept-offer", label: "好呀", variant: "primary", row: "context", onPress: interact },
+          { id: "decline-offer", label: "不用了", icon: "close", row: "context", onPress: declineVolunteer },
+          { id: "accept-offer", label: "好呀", icon: "check", variant: "primary", row: "context", onPress: interact },
         );
       } else if (p.status !== 3 && atDesk() && !deskWaiting) {
         actions.push({
           id: "desk-act",
           label: p.helper >= 0 ? "接回行李" : "办理报到",
+          icon: p.helper >= 0 ? "bag" : "check",
           variant: "primary",
           row: "context",
           onPress: interact,
         });
       } else if (nearBike && !bikeBlockReason) {
-        actions.push({ id: "bike-board", label: "骑车", variant: "primary", row: "context", onPress: board });
+        actions.push({ id: "bike-board", label: "骑车", icon: "bike", variant: "primary", row: "context", onPress: board });
       } else if (chatting) {
-        actions.push({ id: "chat", label: "打招呼", variant: "primary", row: "context", onPress: interact });
+        actions.push({ id: "chat", label: "打招呼", icon: "chat", variant: "primary", row: "context", onPress: interact });
       }
-      actions.push({ id: "jump", label: "跳", row: "core", onPress: triggerJump });
+      actions.push({ id: "jump", label: "跳", icon: "jump", iconOnly: true, row: "core", onPress: triggerJump });
     }
     mobile.setActions(actions);
     mobile.setUtilities([
       {
         id: "cam",
+        icon: "eye",
         label: busTick.riding
           ? (campusBuses.camMode === "interior" ? "车内视角" : "车外视角")
           : first ? "第一人称" : "第三人称",
@@ -1182,6 +1191,7 @@ function frame(dt: number) {
       },
       {
         id: "weather",
+        icon: (["sun", "rain", "moon"] as const)[p.mode % 3] ?? "sun",
         label: WEATHER_NAMES[p.mode % 3] ?? "晴天",
         onPress: cycleWeather,
       },

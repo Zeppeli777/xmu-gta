@@ -12,6 +12,7 @@ export type BusHudView = {
 
 export function createBusHud() {
   const host = document.createElement('div')
+  host.className = 'xmu-bus-hud'
   host.style.cssText =
     'position:fixed;top:12.5%;right:3%;width:276px;max-width:calc(100vw - 24px);' +
     'background:rgba(12,31,42,0.86);backdrop-filter:blur(10px);color:#f4f7f8;' +
