@@ -43,6 +43,8 @@ import { installCampusBuses } from "./scene/campusBus";
 import { installRoadVehicles } from "./scene/roadVehicles";
 import { createMultiplayer, type GameSession } from "./scene/multiplayer";
 import { installPauseMenu } from "./pauseMenu";
+import { createMobileControls, type MobileActionSlot } from "./mobileControls";
+import { formatXianganMobilePrompt } from "./mobileInput";
 import * as environment from "./world";
 const reportLoad = (pct: number, label: string) => (globalThis as { __XMU_PROGRESS__?: (p: number, l: string) => void }).__XMU_PROGRESS__?.(pct, label);
 const activeSession = (globalThis as { __XMU_SESSION__?: GameSession }).__XMU_SESSION__;
@@ -163,6 +165,8 @@ let p = fresh(),
   pitch = -0.014,
   first = false,
   auto = false,
+  mobileSprintLock = false,
+  mobileBrake = false,
   keys = new Set<string>(),
   timer = 0;
 const dist = (x: number, z: number, X = p.x, Z = p.z) =>
@@ -498,6 +502,42 @@ function load() {
     say("没有可用的存档");
   }
 }
+function cancelMovementExchange() {
+  if (request >= 0 || exchange) {
+    if (exchange?.committed) cancelExchange();
+    else cancelExchange("已中止交接");
+  }
+}
+function declineVolunteer() {
+  if (request >= 0 || exchange) {
+    if (exchange?.committed) return;
+    cancelExchange("已中止交接");
+    return;
+  }
+  if (!p.status && nearby() >= 0) {
+    p.status = 2;
+    say("谢谢，我自己来！");
+  }
+  auto = false;
+}
+function toggleCameraView() {
+  if (campusBuses.ridingBus()) say(campusBuses.toggleCam());
+  else first = !first;
+}
+function cycleWeather() {
+  p.mode = (p.mode + 1) % 3;
+}
+function triggerUTurn() {
+  if (!p.ride) p.yaw += pi;
+  else if (Math.abs(speed) < 0.1 && !blocked(p.x, p.z, 0.97) && !campusLife.standingAt(p.x, p.z, 0.84) && !pivot)
+    pivot = pi;
+  else say("在空旷处刹停后掉头");
+}
+function triggerJump() {
+  cancelMovementExchange();
+  auto = false;
+  if (!p.ride && !fall.active && y <= level(p.x, p.z) + 0.005) vY = 4;
+}
 window.addEventListener("keydown", (e) => {
   // Browser shortcuts such as Ctrl/Cmd+K must not overwrite the only save.
   if (e.repeat || e.defaultPrevented || e.isComposing) return;
@@ -536,14 +576,13 @@ window.addEventListener("keydown", (e) => {
       board();
       break;
     case "KeyV":
-      if (campusBuses.ridingBus()) say(campusBuses.toggleCam());
-      else first = !first;
+      toggleCameraView();
       break;
     case "KeyH":
       hud.hidden = !hud.hidden;
       break;
     case "KeyT":
-      p.mode = (p.mode + 1) % 3;
+      cycleWeather();
       break;
     case "KeyK":
       save();
@@ -559,10 +598,7 @@ window.addEventListener("keydown", (e) => {
       auto = false;
       break;
     case "KeyB":
-      if (!p.ride) p.yaw += pi;
-      else if (Math.abs(speed) < 0.1 && !blocked(p.x, p.z, 0.97) && !campusLife.standingAt(p.x,p.z,.84) && !pivot)
-        pivot = pi;
-      else say("在空旷处刹停后掉头");
+      triggerUTurn();
       break;
     case "Space":
       auto = false;
@@ -573,15 +609,17 @@ window.addEventListener("keydown", (e) => {
 window.onkeyup = (e) => keys.delete(e.code);
 window.onblur = () => {
   keys.clear();
+  mobile.reset();
+  mobileBrake = false;
   locomotion.reset();
   auto = false;
   if (request >= 0 || (exchange && !exchange.committed)) cancelExchange("已中止交接");
 };
 renderer.domElement.onclick = () => {
-  if (!pauseMenu.isOpen()) renderer.domElement.requestPointerLock()?.catch(() => {});
+  if (!pauseMenu.isOpen() && !mobile.isActive()) renderer.domElement.requestPointerLock()?.catch(() => {});
 };
 onmousemove = (e) => {
-  if (pauseMenu.isOpen()) return;
+  if (pauseMenu.isOpen() || mobile.isLookDragging()) return;
   if (document.pointerLockElement || e.buttons) {
     p.yaw += e.movementX * 0.003;
     pitch = T.MathUtils.clamp(pitch + e.movementY * 0.0025, -0.68, 0.88);
@@ -596,6 +634,8 @@ const pauseMenu = installPauseMenu({
   getWeatherLabel: () => WEATHER_NAMES[p.mode % 3] ?? "晴天",
   onOpen: () => {
     keys.clear();
+    mobile.reset();
+    mobileBrake = false;
     locomotion.reset();
     auto = false;
   },
@@ -624,12 +664,25 @@ const pauseMenu = installPauseMenu({
     say("已回到翔安东门起点");
   },
   onCycleWeather: () => {
-    p.mode = (p.mode + 1) % 3;
+    cycleWeather();
     return WEATHER_NAMES[p.mode];
   },
   onExit: () => {
     multiplayer.destroy();
     location.href = location.pathname;
+  },
+});
+const mobile = createMobileControls({
+  campus: "xiangan",
+  lookCanvas: renderer.domElement,
+  enableLook: () => !pauseMenu.isOpen(),
+  onLookDelta: (dx, dy) => {
+    p.yaw += dx * 0.0058;
+    pitch = T.MathUtils.clamp(pitch + dy * 0.0046, -0.68, 0.88);
+  },
+  onJoystickMoveStart: () => {
+    auto = false;
+    cancelMovementExchange();
   },
 });
 const key = (k: string) => +keys.has(k);
@@ -665,8 +718,11 @@ function frame(dt: number) {
       cycleAxles = axles();
     }
   }
-  let forward = auto ? 1 : key("KeyW") - key("KeyS"),
-    side = key("KeyD") - key("KeyA");
+  const stick = mobile.getStick();
+  let forward = auto ? 1 : T.MathUtils.clamp(key("KeyW") - key("KeyS") + stick.forward, -1, 1),
+    side = T.MathUtils.clamp(key("KeyD") - key("KeyA") + stick.side, -1, 1);
+  const running = !!key("ShiftLeft") || (stick.active && (stick.sprinting || mobileSprintLock));
+  const braking = key("Space") !== 0 || mobileBrake;
   const yawRate = (key("ArrowRight") - key("ArrowLeft")) * 1.85;
   p.yaw += yawRate * dt;
   pitch = T.MathUtils.clamp(
@@ -707,8 +763,8 @@ function frame(dt: number) {
   } else if (p.ride) {
     speed = approach(
       speed,
-      key("Space") ? 0 : forward > 0 ? 7.6 : forward < 0 ? -1.5 : 0,
-      dt * (key("Space") ? 8 : !forward ? 0.8 : forward * speed < 0 ? 5 : 2.45),
+      braking ? 0 : forward > 0 ? 7.6 * forward : forward < 0 ? 1.5 * forward : 0,
+      dt * (braking ? 8 : !forward ? 0.8 : forward * speed < 0 ? 5 : 2.45),
     );
     if (pivot > 0) {
       let delta = Math.min(pivot, dt * 2.42);
@@ -748,7 +804,7 @@ function frame(dt: number) {
     footSpeed = 0;
   } else {
     const step = locomotion.step(p, {
-      forward, side, yawRate, running: !!key("ShiftLeft"), loaded: !caseOnGround && p.helper < 0,
+      forward, side, yawRate, running, loaded: !caseOnGround && p.helper < 0,
     }, dt, blockedMove);
     p.x = step.x;
     p.z = step.z;
@@ -757,7 +813,7 @@ function frame(dt: number) {
   }
   const floor = level(p.x, p.z);
   if (grounded)
-    travel(dt, p.ride ? Math.abs(speed) : footSpeed, p.ride, p.mode === 1, key("Space") !== 0);
+    travel(dt, p.ride ? Math.abs(speed) : footSpeed, p.ride, p.mode === 1, braking);
   vY -= dt * 11;
   y = grounded ? floor : Math.max(floor, y + vY * dt);
   if (!grounded) {
@@ -902,7 +958,7 @@ function frame(dt: number) {
   const crossing = stepTraffic(walker, cars, p.ride ? bikeTraffic : onFootTraffic, dt, level, campusLife.traffic);
   pedestrian.root.position.set(walker.x, level(walker.x,crossingZ), crossingZ);
   pedestrian.root.rotation.y = walker.direction * pi / 2;
-  const bumpSpeed = p.ride ? Math.abs(speed) : Math.max(footSpeed, key("ShiftLeft") && (forward !== 0 || side !== 0) ? 3.5 : 0);
+  const bumpSpeed = p.ride ? Math.abs(speed) : Math.max(footSpeed, running && (forward !== 0 || side !== 0) ? 3.5 : 0);
   const busBoxes = campusBuses.buses.map((b) => ({
     x: b.x, z: b.z, fx: b.fx, fz: b.fz, halfLen: 4.35, halfWid: 1.28,
   }));
@@ -1064,42 +1120,138 @@ function frame(dt: number) {
       exchange = undefined;
     }
   }
-  let prompt = "WASD 行走　Shift 跑　点击转视角　ESC 菜单　H 隐藏";
   const nearBike = dist(p.bx, p.bz) <= bikeReach;
   const openBusNear = !p.ride && !busTick.riding ? campusBuses.nearOpenBus(p.x, p.z) : null;
-  if (busTick.riding) {
-    const rb = campusBuses.ridingBus()!;
-    const open = rb.phase === "opening" || rb.phase === "boarding";
-    prompt = open
-      ? "E / F 下车　·　V 切换车内/车外视角"
-      : "E 按下车铃　·　V 切换车内/车外视角　·　拖动环视";
-  } else if (openBusNear)
-    prompt = `E / F 乘坐 ${openBusNear.code}（南强1线）`;
-  else if (caseOnGround)
-    prompt = p.ride ? "F　下车后找回行李" : "行李在 " + Math.round(dist(p.lx, p.lz)) + " m 外　G 找回行李";
-  else if (exchange?.committed)
-    prompt = "行李已交接　·　正在收手";
-  else if (exchange || request >= 0)
-    prompt = "正在交接行李　·　Q 取消";
-  else if (p.status === 3 && !p.ride && !nearBike)
-    prompt = "已报到　·　自由探索翔安校区";
-  else if (!p.status && near >= 0)
-    prompt =
-      ["阿芷", "小林", "嘉宁"][near] +
-      "　同学，要帮你拉箱子吗？\nE 好呀　　 Q 不用了";
-  else if (p.ride) prompt = "W 加速　A D 转向　空格 刹车　B 停车掉头　F 下车";
-  else if (p.status !== 3 && atDesk()) {
-    if (waitingForLuggage()) prompt = p.helper >= 0 ? "等同伴走近后接回行李" : "请先带上行李再登记";
-    else prompt = p.helper >= 0 ? "E　接回行李" : "E　办理新生报到";
-  } else if (nearBike) prompt = bikeBlocker() ?? "F　借用凤凰自行车";
-  else if (p.status)
-    prompt =
-      p.z > -55
-        ? "红棚报到　·　前方 " +
-          Math.round(dist(p.bx, p.bz)) +
-          " m 可借车　 K 保存　 L 读取"
-        : "沿敬贤路返回红棚　 K 保存　 L 读取";
-  if (canChat() && campusLife.talk(p.x,p.z)) prompt += "　E　打招呼";
+  const ridingBusNow = busTick.riding ? campusBuses.ridingBus()! : null;
+  const busDoorsOpen = Boolean(ridingBusNow && (ridingBusNow.phase === "opening" || ridingBusNow.phase === "boarding"));
+  const bikeBlockReason = nearBike ? bikeBlocker() : undefined;
+  const deskWaiting = atDesk() && waitingForLuggage();
+  const chatting = canChat() && Boolean(campusLife.talk(p.x, p.z));
+  const volunteerNames = ["阿芷", "小林", "嘉宁"];
+  const offerVolunteer = !p.status && near >= 0 && !exchange && request < 0 ? volunteerNames[near] : undefined;
+
+  mobile.setHidden(Boolean(hud.hidden) || pauseMenu.isOpen());
+  mobile.setJoystickVisible(!busTick.riding);
+  if (mobile.isActive()) {
+    const actions: MobileActionSlot[] = [];
+    if (busTick.riding) {
+      actions.push(
+        { id: "bus-act", label: busDoorsOpen ? "下车" : "下车铃", variant: "primary", onPress: interact },
+        { id: "bus-cam", label: "视角", onPress: toggleCameraView },
+      );
+    } else if (p.ride) {
+      actions.push(
+        { id: "brake", label: "刹车", variant: "danger", hold: true, onHoldChange: (h) => { mobileBrake = h; } },
+        { id: "uturn", label: "掉头", onPress: triggerUTurn },
+        { id: "dismount", label: "下车", variant: "primary", onPress: board },
+      );
+    } else {
+      if (openBusNear) {
+        actions.push({ id: "bus-board", label: "上车", variant: "primary", onPress: board });
+      } else if (caseOnGround) {
+        actions.push({ id: "recover-case", label: "找回行李", variant: "primary", onPress: recoverCase });
+      } else if ((exchange && !exchange.committed) || request >= 0) {
+        actions.push({ id: "cancel-exchange", label: "取消", variant: "danger", onPress: declineVolunteer });
+      } else if (offerVolunteer) {
+        actions.push(
+          { id: "decline-offer", label: "不用了", onPress: declineVolunteer },
+          { id: "accept-offer", label: "好呀", variant: "primary", onPress: interact },
+        );
+      } else if (p.status !== 3 && atDesk() && !deskWaiting) {
+        actions.push({
+          id: "desk-act",
+          label: p.helper >= 0 ? "接回行李" : "办理报到",
+          variant: "primary",
+          onPress: interact,
+        });
+      } else if (nearBike && !bikeBlockReason) {
+        actions.push({ id: "bike-board", label: "骑车", variant: "primary", onPress: board });
+      } else if (chatting) {
+        actions.push({ id: "chat", label: "打招呼", variant: "primary", onPress: interact });
+      }
+      actions.push(
+        {
+          id: "sprint",
+          label: "跑",
+          active: mobileSprintLock || (stick.active && stick.sprinting),
+          onPress: () => { mobileSprintLock = !mobileSprintLock; },
+        },
+        { id: "jump", label: "跳", onPress: triggerJump },
+      );
+    }
+    mobile.setActions(actions);
+    mobile.setUtilities([
+      {
+        id: "cam",
+        label: busTick.riding
+          ? (campusBuses.camMode === "interior" ? "车内视角" : "车外视角")
+          : first ? "第一人称" : "第三人称",
+        onPress: toggleCameraView,
+      },
+      {
+        id: "weather",
+        label: WEATHER_NAMES[p.mode % 3] ?? "晴天",
+        onPress: cycleWeather,
+      },
+    ]);
+  }
+
+  let prompt: string;
+  if (mobile.isActive()) {
+    prompt = formatXianganMobilePrompt({
+      busRiding: Boolean(busTick.riding),
+      busDoorsOpen,
+      openBusCode: openBusNear?.code ?? null,
+      caseOnGround,
+      caseDistance: Math.round(dist(p.lx, p.lz)),
+      ride: p.ride,
+      exchangeCommitted: Boolean(exchange?.committed),
+      exchanging: Boolean(exchange || request >= 0),
+      status: p.status,
+      nearBike,
+      bikeDistance: Math.round(dist(p.bx, p.bz)),
+      bikeBlocker: bikeBlockReason ?? null,
+      volunteerName: !p.status && near >= 0 ? volunteerNames[near] : null,
+      atDesk: atDesk(),
+      waitingForLuggage: deskWaiting,
+      hasHelper: p.helper >= 0,
+      z: p.z,
+      canChat: chatting,
+    });
+  } else {
+    prompt = "WASD 行走　Shift 跑　点击转视角　ESC 菜单　H 隐藏";
+    if (busTick.riding) {
+      prompt = busDoorsOpen
+        ? "E / F 下车　·　V 切换车内/车外视角"
+        : "E 按下车铃　·　V 切换车内/车外视角　·　拖动环视";
+    } else if (openBusNear)
+      prompt = `E / F 乘坐 ${openBusNear.code}（南强1线）`;
+    else if (caseOnGround)
+      prompt = p.ride ? "F　下车后找回行李" : "行李在 " + Math.round(dist(p.lx, p.lz)) + " m 外　G 找回行李";
+    else if (exchange?.committed)
+      prompt = "行李已交接　·　正在收手";
+    else if (exchange || request >= 0)
+      prompt = "正在交接行李　·　Q 取消";
+    else if (p.status === 3 && !p.ride && !nearBike)
+      prompt = "已报到　·　自由探索翔安校区";
+    else if (!p.status && near >= 0)
+      prompt =
+        volunteerNames[near] +
+        "　同学，要帮你拉箱子吗？\nE 好呀　　 Q 不用了";
+    else if (p.ride) prompt = "W 加速　A D 转向　空格 刹车　B 停车掉头　F 下车";
+    else if (p.status !== 3 && atDesk()) {
+      if (deskWaiting) prompt = p.helper >= 0 ? "等同伴走近后接回行李" : "请先带上行李再登记";
+      else prompt = p.helper >= 0 ? "E　接回行李" : "E　办理新生报到";
+    } else if (nearBike) prompt = bikeBlockReason ?? "F　借用凤凰自行车";
+    else if (p.status)
+      prompt =
+        p.z > -55
+          ? "红棚报到　·　前方 " +
+            Math.round(dist(p.bx, p.bz)) +
+            " m 可借车　 K 保存　 L 读取"
+          : "沿敬贤路返回红棚　 K 保存　 L 读取";
+    if (chatting) prompt += "　E　打招呼";
+  }
   if (tip.textContent !== prompt) {
     // Node harnesses run the loop with a text-only footer (see campusBus.ts).
     if (typeof document.createElement === "function") tip.replaceChildren(...hintNodes(prompt));
@@ -1129,6 +1281,7 @@ function run(now: number) {
   if (pauseMenu.isOpen() && activeSession?.mode !== "online") {
     last = now;
     pauseMenu.syncHudHidden(Boolean(hud.hidden));
+    mobile.setHidden(true);
     requestAnimationFrame(run);
     return;
   }

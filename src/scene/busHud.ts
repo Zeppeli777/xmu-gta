@@ -1,4 +1,5 @@
 import { NANQIANG_ROUTE, estimateEtaSeconds, type BusState, type StopRuntime } from './busRoute'
+import { formatBusHudHint, isTouchUiActive } from '../mobileInput'
 
 export type BusHudView = {
   ridingBus: BusState | null
@@ -79,9 +80,10 @@ export function createBusHud() {
           : ridingBus.phase === 'closing'
             ? '车门关闭中，请注意安全'
             : `${speedKmh} km/h · 约 ${eta}s 到${nextSt.shortName}${ridingBus.bellRung ? ' · 🔔 已按铃' : ''}`
-        const hintTxt = doorsOpen
-          ? 'E / F 下车　·　V 视角(' + (camMode === 'interior' ? '车内' : '车外') + ')'
-          : 'E 下车铃　·　V 视角(' + (camMode === 'interior' ? '车内' : '车外') + ')　·　拖动环视'
+        const hintTxt = formatBusHudHint(
+          { mode: 'riding', doorsOpen, camMode },
+          isTouchUiActive(),
+        )
         const key = `ride|${titleTxt}|${chipTxt}|${subTxt}|${hintTxt}|${ridingBus.lastStopIndex}|${ridingBus.nextStopIndex}|${requestedStopId}`
         if (key === lastKey) return
         lastKey = key
@@ -120,7 +122,10 @@ export function createBusHud() {
                 ((st.s - waitingBus.s + NANQIANG_ROUTE.length) % NANQIANG_ROUTE.length),
               )} m · 候车 ${waitingStop.waitingNpcs} 人`
             : '正在等待发车…'
-        const hintTxt = hereOpen ? 'E / F 上车入座' : '已在站台候车 · 招手即停'
+        const hintTxt = formatBusHudHint(
+          { mode: 'waiting', doorsOpen: Boolean(hereOpen) },
+          isTouchUiActive(),
+        )
         const key = `wait|${st.id}|${chipTxt}|${subTxt}|${hintTxt}`
         if (key === lastKey) return
         lastKey = key

@@ -162,7 +162,8 @@ osm.rel = 'noopener'
 osm.textContent = '© OpenStreetMap contributors'
 credit.append(osm, ' · Copernicus GLO-30')
 document.body.append(credit)
-const walk = await furongWalk(scene, camera)
+let isPaused = () => false
+const walk = await furongWalk(scene, camera, renderer.domElement, () => isPaused())
 const transit = installTransit('siming',renderer,scene,floor)
 const weather = document.querySelector<HTMLButtonElement>('#weather')!
 let mode = 0
@@ -229,6 +230,9 @@ const SIMING_WEATHER = ['晴天', '雨天', '夜晚']
 const pauseMenu = installPauseMenu({
   campus: 'siming',
   getWeatherLabel: () => SIMING_WEATHER[mode % 3] ?? '晴天',
+  onOpen: () => {
+    walk.resetInput()
+  },
   onCycleWeather: () => {
     setWeather((mode + 1) % 3)
     return SIMING_WEATHER[mode]
@@ -240,6 +244,7 @@ const pauseMenu = installPauseMenu({
     location.href = location.pathname
   },
 })
+isPaused = () => pauseMenu.isOpen()
 window.addEventListener('keydown', (e) => {
   if (pauseMenu.isOpen() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyT') setWeather((mode + 1) % 3)
@@ -253,6 +258,7 @@ let previous = 0
 let canopyShadowAt = Infinity
 function animate(ms: number) {
   pauseMenu.syncHudHidden(Boolean(hud.hidden))
+  walk.syncUi(Boolean(hud.hidden) || pauseMenu.isOpen())
   if (pauseMenu.isOpen()) {
     previous = ms
     requestAnimationFrame(animate)

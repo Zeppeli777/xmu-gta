@@ -1,0 +1,528 @@
+/* Mobile touch controls overlay & touch-mode HUD overrides.
+   Strictly scoped under #xmu-mobile-controls and body.xmu-touch-active so desktop stays untouched. */
+
+#xmu-mobile-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  display: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+#xmu-mobile-controls.is-active:not(.is-hidden) {
+  display: block;
+}
+
+/* --- Left Virtual Joystick --- */
+.xmu-joy-zone {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 138px;
+  height: 138px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.xmu-joy-zone.is-joy-hidden {
+  display: none;
+}
+
+.xmu-joy-base {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(20, 34, 48, 0.34), rgba(10, 18, 28, 0.62));
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.xmu-joy-base::before,
+.xmu-joy-base::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.xmu-joy-base::before {
+  left: 50%;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  transform: translateX(-50%);
+  opacity: 0.35;
+}
+
+.xmu-joy-base::after {
+  top: 50%;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  transform: translateY(-50%);
+  opacity: 0.35;
+}
+
+.xmu-joy-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.xmu-joy-dir {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translate(-50%, -50%);
+}
+
+.xmu-joy-dir.is-n { left: 50%; top: 10%; }
+.xmu-joy-dir.is-s { left: 50%; top: 90%; }
+.xmu-joy-dir.is-w { left: 10%; top: 50%; }
+.xmu-joy-dir.is-e { left: 90%; top: 50%; }
+
+.xmu-joy-base.is-active {
+  border-color: rgba(255, 206, 103, 0.65);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), 0 0 18px rgba(255, 206, 103, 0.2);
+}
+
+.xmu-joy-base.is-sprint {
+  border-color: #ffce67;
+  box-shadow: 0 0 0 2px rgba(255, 206, 103, 0.32), 0 0 24px rgba(255, 114, 92, 0.42);
+}
+
+.xmu-joy-sprint-tag {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 206, 103, 0.94);
+  color: #15101a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+  white-space: nowrap;
+}
+
+.xmu-joy-base.is-sprint .xmu-joy-sprint-tag {
+  opacity: 1;
+}
+
+.xmu-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92), rgba(220, 232, 240, 0.64));
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.xmu-joy-base.is-sprint .xmu-joy-knob {
+  background: radial-gradient(circle at 32% 28%, #fff4cf, #ffba66);
+  border-color: #ffffff;
+}
+
+/* --- Right Contextual Action Buttons --- */
+.xmu-actions-dock {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  max-width: 176px;
+  pointer-events: none;
+}
+
+.xmu-actions-dock:empty {
+  display: none;
+}
+
+.xmu-act-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(14, 24, 34, 0.68);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
+  font: 700 13px/1.1 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.xmu-act-btn.is-primary {
+  min-width: 72px;
+  height: 60px;
+  padding: 0 16px;
+  border-color: rgba(255, 244, 214, 0.85);
+  background: linear-gradient(135deg, #ffe08a 0%, #ff8260 55%, #ff4588 100%);
+  color: #140a1a;
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: none;
+  box-shadow: 0 8px 24px rgba(255, 76, 128, 0.42);
+}
+
+.xmu-act-btn.is-danger {
+  border-color: rgba(255, 132, 146, 0.72);
+  background: rgba(128, 26, 46, 0.78);
+  color: #fff2f4;
+}
+
+.xmu-act-btn.is-on:not(.is-primary) {
+  border-color: #ffce67;
+  background: rgba(255, 206, 103, 0.9);
+  color: #161018;
+  text-shadow: none;
+  box-shadow: 0 0 18px rgba(255, 206, 103, 0.42);
+}
+
+.xmu-act-btn.is-pressed {
+  transform: scale(0.92);
+}
+
+/* --- Compact Utility Pills (Top-left below transit button on Xiang'an) --- */
+.xmu-utils-dock {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 88px);
+  left: max(12px, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.xmu-utils-dock:empty {
+  display: none;
+}
+
+.xmu-util-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(14, 28, 40, 0.72);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 248, 240, 0.94);
+  font: 600 11.5px/1 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.xmu-util-btn.is-pressed {
+  transform: scale(0.94);
+  background: rgba(255, 206, 103, 0.88);
+  color: #141018;
+}
+
+/* --- Touch-mode HUD layout overrides across all 3 campuses --- */
+body.xmu-touch-active .g6-pause-trigger {
+  top: max(10px, env(safe-area-inset-top));
+  padding: 6px 11px;
+  font-size: 11px;
+  gap: 4px;
+}
+
+body.xmu-touch-active .g6-pause-trigger kbd {
+  display: none;
+}
+
+/* Xiang'an HUD */
+body.xmu-touch-active main:not(.siming) header {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  font-size: 15px;
+  padding-left: 10px;
+  letter-spacing: 1px;
+}
+
+body.xmu-touch-active main:not(.siming) header small {
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+body.xmu-touch-active main:not(.siming) aside {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  font-size: 12.5px;
+}
+
+body.xmu-touch-active main:not(.siming) .transit {
+  top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  bottom: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 6px;
+}
+
+body.xmu-touch-active main:not(.siming) footer {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 150px);
+  padding: 6px 13px;
+  font-size: 12px;
+  line-height: 1.45;
+  border-radius: 999px;
+}
+
+/* Siming & Malaysia (.siming) HUD */
+body.xmu-touch-active .siming header {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  font-size: 14px;
+  padding-left: 9px;
+  letter-spacing: 0.5px;
+}
+
+body.xmu-touch-active .siming header small {
+  font-size: 10px;
+  letter-spacing: 0;
+  margin-top: 2px;
+}
+
+body.xmu-touch-active .siming aside {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+body.xmu-touch-active .siming aside button,
+body.xmu-touch-active .siming aside .transit {
+  font-size: 11.5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+
+/* Single-row horizontal scrollable stop pills below header so 3D view & controls stay clear */
+body.xmu-touch-active .siming nav {
+  top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: auto;
+  max-width: none;
+  max-height: none;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  gap: 6px;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+body.xmu-touch-active .siming nav::-webkit-scrollbar {
+  display: none;
+}
+
+body.xmu-touch-active .siming nav button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 6px 11px;
+  border-radius: 999px;
+}
+
+body.xmu-touch-active .siming footer {
+  display: block;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  bottom: max(18px, env(safe-area-inset-bottom));
+  padding: 5px 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  border-radius: 999px;
+}
+
+body.xmu-touch-active.xmu-touch-joy-on .siming footer {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 150px);
+}
+
+/* Subtle attribution in touch mode */
+body.xmu-touch-active .credit,
+body.xmu-touch-active .siming-credit {
+  font-size: 9px;
+  padding: 2px 5px;
+  opacity: 0.72;
+  right: 0;
+  bottom: 0;
+}
+
+/* --- Keep toast clear of top bars on mobile --- */
+body.xmu-touch-active #toast {
+  top: calc(max(10px, env(safe-area-inset-top)) + 126px);
+  font-size: 13px;
+  padding: 0 16px;
+}
+
+/* --- Mobile pause menu polish: single-column touch guide & hide desktop keycaps --- */
+body.xmu-touch-active .g6p-btn-key {
+  display: none;
+}
+
+body.xmu-touch-active .g6p-key-row kbd {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 72px;
+}
+
+@media (max-width: 520px) {
+  body.xmu-touch-active .g6-pause-trigger {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    transform: none;
+  }
+  body.xmu-touch-active .g6p-keys-grid {
+    grid-template-columns: 1fr;
+  }
+  body.xmu-touch-active .siming aside {
+    top: calc(max(10px, env(safe-area-inset-top)) + 38px);
+  }
+  body.xmu-touch-active .siming nav {
+    top: calc(max(10px, env(safe-area-inset-top)) + 74px);
+  }
+  body.xmu-touch-active main:not(.siming) aside {
+    top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+  }
+}
+
+/* --- Landscape / wider touch viewports: place footer pill neatly between joystick & actions --- */
+@media (max-height: 520px), (min-width: 640px) {
+  body.xmu-touch-active main:not(.siming) footer,
+  body.xmu-touch-active.xmu-touch-joy-on .siming footer {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 320px);
+    padding: 5px 12px;
+    font-size: 11.5px;
+  }
+}
+
+/* --- Compact sizing on short landscape phones --- */
+@media (max-height: 520px) {
+  .xmu-joy-zone {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: 114px;
+    height: 114px;
+  }
+  .xmu-joy-base {
+    width: 94px;
+    height: 94px;
+  }
+  .xmu-joy-knob {
+    width: 38px;
+    height: 38px;
+    margin-left: -19px;
+    margin-top: -19px;
+  }
+  .xmu-actions-dock {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    gap: 8px;
+    max-width: 162px;
+  }
+  .xmu-act-btn {
+    min-width: 48px;
+    height: 48px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .xmu-act-btn.is-primary {
+    min-width: 62px;
+    height: 52px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  body.xmu-touch-active main:not(.siming) .transit {
+    top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  .xmu-utils-dock {
+    top: calc(max(10px, env(safe-area-inset-top)) + 76px);
+  }
+  .xmu-util-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  body.xmu-touch-active .siming nav {
+    top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+  }
+  body.xmu-touch-active .siming nav button {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  body.xmu-touch-active #toast {
+    top: calc(max(10px, env(safe-area-inset-top)) + 78px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #xmu-mobile-controls * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

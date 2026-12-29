@@ -1,4 +1,5 @@
 import './pauseMenu.css'
+import { isTouchUiActive } from './mobileInput'
 
 export type PauseCampus = 'xiangan' | 'siming' | 'malaysia'
 
@@ -148,7 +149,7 @@ export function installPauseMenu(opts: PauseMenuOptions): PauseMenuHandle {
     },
   })
 
-  const controlsList = opts.campus === 'xiangan'
+  const desktopControlsList: [string, string][] = opts.campus === 'xiangan'
     ? [
         ['WASD', '行走 / 骑行'],
         ['Shift', '加速奔跑'],
@@ -169,6 +170,41 @@ export function installPauseMenu(opts: PauseMenuOptions): PauseMenuHandle {
         ['H', '隐藏界面 HUD'],
         ['ESC / P', '暂停与退出菜单'],
       ]
+
+  const touchControlsList: [string, string][] = opts.campus === 'xiangan'
+    ? [
+        ['左摇杆', '行走 / 骑行 / 推满冲刺'],
+        ['右滑屏', '环视视角'],
+        ['交互键', '报到 / 骑车 / 上下校巴'],
+        ['刹车 / 跳', '跳跃 / 骑行刹车'],
+        ['视角 / 天气', '切视角与晴雨昼夜'],
+        ['顶部菜单', '跨校区与暂停存档'],
+      ]
+    : [
+        ['左摇杆', '漫游 / 隧道行走'],
+        ['右滑屏', '旋转视角（双指缩放）'],
+        ['顶部栏', '切换地标与进入隧道'],
+        ['天气 / 跨校区', '右上角一键切换'],
+        ['右侧按钮', '奔跑 / 隧道推车与转身'],
+        ['顶部暂停', '暂停与返回主菜单'],
+      ]
+
+  const renderControlsGrid = (grid: HTMLElement | null) => {
+    if (!grid) return
+    const list = isTouchUiActive() ? touchControlsList : desktopControlsList
+    grid.replaceChildren(
+      ...list.map(([k, d]) => {
+        const row = document.createElement('div')
+        row.className = 'g6p-key-row'
+        const kbd = document.createElement('kbd')
+        kbd.textContent = k
+        const span = document.createElement('span')
+        span.textContent = d
+        row.append(kbd, span)
+        return row
+      }),
+    )
+  }
 
   overlay.innerHTML = `
     <div class="g6p-backdrop" id="g6p-backdrop"></div>
@@ -196,9 +232,7 @@ export function installPauseMenu(opts: PauseMenuOptions): PauseMenuHandle {
       <div class="g6p-side">
         <div>
           <div class="g6p-sec-title">CONTROLS // 操作速查</div>
-          <div class="g6p-keys-grid">
-            ${controlsList.map(([k, d]) => `<div class="g6p-key-row"><kbd>${k}</kbd><span>${d}</span></div>`).join('')}
-          </div>
+          <div class="g6p-keys-grid"></div>
         </div>
         <div>
           <div class="g6p-sec-title">SWITCH CAMPUS // 跨校区切换</div>
@@ -216,6 +250,9 @@ export function installPauseMenu(opts: PauseMenuOptions): PauseMenuHandle {
     </div>
   `
   ;(overlay.querySelector('#g6p-session-text') as HTMLSpanElement).textContent = sessionText
+  const keysGridEl = overlay.querySelector('.g6p-keys-grid') as HTMLElement | null
+  renderControlsGrid(keysGridEl)
+  const footNoteEl = overlay.querySelector('.g6p-foot-note') as HTMLElement | null
   document.body.append(overlay)
 
   const feedbackEl = overlay.querySelector('#g6p-feedback') as HTMLDivElement
@@ -237,6 +274,12 @@ export function installPauseMenu(opts: PauseMenuOptions): PauseMenuHandle {
     if (opts.getWeatherLabel) {
       const subEl = overlay.querySelector('[data-action="weather"] .g6p-btn-sub')
       if (subEl) subEl.textContent = `当前：${opts.getWeatherLabel()}`
+    }
+    renderControlsGrid(keysGridEl)
+    if (footNoteEl) {
+      footNoteEl.textContent = isTouchUiActive()
+        ? '提示：点击顶部「暂停 / 退出」可随时打开或关闭菜单；联机模式下退出会立即断开并释放当前昵称。'
+        : '提示：按 ESC 或 P 可随时打开/关闭暂停菜单；联机模式下退出会立即断开并释放当前昵称。'
     }
     setFocus(0)
     overlay.classList.add('is-open')

@@ -5,8 +5,15 @@ import { loader, texture } from './engine'
 import { loadPlayer } from './player'
 import { loadTransport, cycle } from './transport'
 import { point, pass, length, vx, vz } from './furongRoute'
+import { createMobileControls } from '../mobileControls'
+import { formatSimingMobilePrompt } from '../mobileInput'
 
-export async function furongWalk(scene: T.Scene, eye: T.PerspectiveCamera) {
+export async function furongWalk(
+  scene: T.Scene,
+  eye: T.PerspectiveCamera,
+  lookCanvas?: HTMLCanvasElement,
+  isPaused?: () => boolean,
+) {
   const [player, { scene: district }] = await Promise.all([
     loadPlayer(),
     loader.loadAsync('/sm/FurongTunnel.glb'),
@@ -104,28 +111,50 @@ export async function furongWalk(scene: T.Scene, eye: T.PerspectiveCamera) {
     u = 0,
     heading = 1,
     push = false,
+    sprintLock = false,
     rolled = 0,
     yaw = 0
+  const togglePush = () => {
+    if (!push && (!pass(t, u - 0.71 * heading) || Math.abs(u) > 0.95)) return
+    push = !push
+  }
+  const turnAround = () => {
+    heading *= -1
+    yaw = 0
+    u = 0
+  }
+  const mobile = createMobileControls({
+    campus: 'siming',
+    lookCanvas,
+    enableLook: () => active && !(isPaused?.() ?? false),
+    onLookDelta: (dx) => {
+      yaw = T.MathUtils.clamp(yaw + dx * 0.0055, -1.28, 1.28)
+    },
+  })
   window.addEventListener('keydown', (e) => {
     if (!active || e.altKey || e.ctrlKey || e.metaKey) return
     keys.add(e.code)
     if (e.repeat) return
-    if (e.code === 'KeyB') {
-      if (!push && (!pass(t, u - 0.71 * heading) || Math.abs(u) > 0.95)) return
-      push = !push
-    }
-    if (e.code === 'KeyR') {
-      heading *= -1
-      yaw = 0
-      u = 0
-    }
+    if (e.code === 'KeyB') togglePush()
+    if (e.code === 'KeyR') turnAround()
   })
   window.addEventListener('keyup', (e) => keys.delete(e.code))
-  window.addEventListener('blur', () => keys.clear())
+  window.addEventListener('blur', () => {
+    keys.clear()
+    mobile.reset()
+  })
   const tip = document.querySelector('footer')!
-  const info = tip.textContent
+  const info = tip.textContent ?? ''
+  let lastTip = info
+  function setTip(text: string) {
+    if (text !== lastTip) {
+      tip.textContent = lastTip = text
+    }
+  }
   function enter(side: number) {
     keys.clear()
+    mobile.reset()
+    sprintLock = false
     active = !!side
     push = false
     heading = side
@@ -133,7 +162,11 @@ export async function furongWalk(scene: T.Scene, eye: T.PerspectiveCamera) {
     yaw = 0
     t = side === 1 ? -7 : side === -1 ? length + 7 : length / 2
     if (side === 2) heading = 1
-    if (!active) tip.textContent = info
+    mobile.setJoystickVisible(active)
+    if (!active) {
+      mobile.setActions([])
+      setTip(mobile.isActive() ? formatSimingMobilePrompt(false) : info)
+    }
   }
   function frame(time: number, dt: number, mode: number) {
     player.root.visible = active
@@ -165,11 +198,16 @@ export async function furongWalk(scene: T.Scene, eye: T.PerspectiveCamera) {
       }
       spray.geometry.attributes.position.needsUpdate = true
     }
-    if (!active) return false
-    const forward = +keys.has('KeyW') - +keys.has('KeyS')
-    const across = +keys.has('KeyA') - +keys.has('KeyD')
+    if (!active) {
+      setTip(mobile.isActive() ? formatSimingMobilePrompt(false) : info)
+      return false
+    }
+    const stick = mobile.getStick()
+    const forward = T.MathUtils.clamp(+keys.has('KeyW') - +keys.has('KeyS') + stick.forward, -1, 1)
+    const across = T.MathUtils.clamp(+keys.has('KeyA') - +keys.has('KeyD') - stick.side, -1, 1)
     yaw = T.MathUtils.clamp(yaw + (+keys.has('ArrowRight') - +keys.has('ArrowLeft')) * dt * 1.8, -1.28, 1.28)
-    const stride = dt * (push ? 1.6 : keys.has('ShiftLeft') ? 5 : 2.15)
+    const running = keys.has('ShiftLeft') || (stick.active && (stick.sprinting || sprintLock))
+    const stride = dt * (push ? 1.6 : running ? 5 : 2.15)
     const next = T.MathUtils.clamp(t + heading * forward * stride, -9, length + 9)
     const nextU = u + across * heading * dt * 1.9
     const ok = (a: number, b: number) =>
@@ -204,15 +242,46 @@ export async function furongWalk(scene: T.Scene, eye: T.PerspectiveCamera) {
     const mix = T.MathUtils.smoothstep(Math.min(t, length - t), -3, 12)
     glow.position.set(x, y + 3.1, z)
     glow.intensity = 21 * mix
-    tip.textContent =
-      '芙蓉隧道　' +
-      Math.round(T.MathUtils.clamp(t, 0, length)) +
-      ' m　WASD 行走　B ' +
-      (push ? '收车' : '推车') +
-      '　R 转身　← → 环视　选择其他地点退出'
+    mobile.setActions([
+      { id: 'push', label: push ? '收车' : '推车', variant: 'primary', active: push, onPress: togglePush },
+      { id: 'turn', label: '转身', onPress: turnAround },
+      ...(!push
+        ? [
+            {
+              id: 'sprint',
+              label: '奔跑',
+              active: sprintLock || (stick.active && stick.sprinting),
+              onPress: () => {
+                sprintLock = !sprintLock
+              },
+            },
+          ]
+        : []),
+    ])
+    setTip(
+      mobile.isActive()
+        ? formatSimingMobilePrompt(true, T.MathUtils.clamp(t, 0, length))
+        : '芙蓉隧道　' +
+            Math.round(T.MathUtils.clamp(t, 0, length)) +
+            ' m　WASD 行走　B ' +
+            (push ? '收车' : '推车') +
+            '　R 转身　← → 环视　选择其他地点退出',
+    )
     return true
   }
   enter(0)
   const position: Readonly<{ x: number; z: number }> = player.root.position
-  return { enter, frame, position }
+  return {
+    enter,
+    frame,
+    position,
+    syncUi(hidden: boolean) {
+      mobile.setHidden(hidden)
+      mobile.setJoystickVisible(active)
+    },
+    resetInput() {
+      keys.clear()
+      mobile.reset()
+    },
+  }
 }

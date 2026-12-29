@@ -1,4 +1,5 @@
 import { type WebGLRenderer, type Scene, CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace } from 'three'
+import { formatTransitLabel, isTouchUiActive } from '../mobileInput'
 export type Campus = 'xiangan' | 'siming' | 'malaysia'
 const names = { xiangan: '翔安东门', siming: '思明群贤门', malaysia: '雪邦主校门' }
 export function installTransit(
@@ -89,7 +90,7 @@ export function installTransit(
       s.sign.visible = Math.hypot(x - s.x, z - s.z) < s.r
       if (s.sign.visible) stop = s.label
     }
-    const label = (stop || '跨校区') + ' · M'
+    const label = formatTransitLabel(stop, isTouchUiActive())
     if (label !== last) title.textContent = last = label
   }
 }

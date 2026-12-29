@@ -20,6 +20,8 @@ import { malaysiaLand as land } from './malaysiaTerrain'
 import { plans, obstruction, floor, stops } from './sepangSite'
 import { installTransit } from './transit'
 import { installPauseMenu } from '../pauseMenu'
+import { createMobileControls } from '../mobileControls'
+import { formatMalaysiaMobilePrompt } from '../mobileInput'
 import './siming.css'
 
 const playerPromise = loadPlayer()
@@ -98,9 +100,14 @@ const rain = new T.LineSegments(
   new T.LineBasicMaterial({ color: 0xc6e2ff, opacity: 0.35, transparent: true, depthWrite: false }),
 )
 world.add(rain)
+const desktopPrompt = 'WASD 步行　拖动转向　滚轮调整距离　T 天气　H 隐藏界面　M 接驳'
 hud.className = 'siming'
 hud.innerHTML =
-  '<header>雪邦 · 马来西亚分校<small>主校门原点　/　校园漫游</small></header><aside><button id="weather"></button></aside><nav aria-label="校园位置"></nav><footer>WASD 步行　拖动转向　滚轮调整距离　T 天气　H 隐藏界面　M 接驳</footer>'
+  '<header>雪邦 · 马来西亚分校<small>主校门原点　/　校园漫游</small></header><aside><button id="weather"></button></aside><nav aria-label="校园位置"></nav><footer>' +
+  desktopPrompt +
+  '</footer>'
+const footer = hud.querySelector('footer')!
+let lastPrompt = desktopPrompt
 document.querySelector('.credit')?.append(' · Copernicus GLO-30')
 const transit = installTransit('malaysia', renderer, world, floor)
 const weather = document.getElementById('weather')!
@@ -133,11 +140,16 @@ const buttons = stops.map(([label, a, b, heading, tilt]) => {
 })
 buttons[0].click()
 const keys = new Set<string>()
+let sprintLock = false
+const canvas = renderer.domElement
 const MY_WEATHER = ['晴天', '阵雨', '夜晚']
 const pauseMenu = installPauseMenu({
   campus: 'malaysia',
   getWeatherLabel: () => MY_WEATHER[mode % 3] ?? '晴天',
-  onOpen: () => keys.clear(),
+  onOpen: () => {
+    keys.clear()
+    mobile.reset()
+  },
   onCycleWeather: () => {
     conditions((mode + 1) % 3)
     return MY_WEATHER[mode]
@@ -147,6 +159,18 @@ const pauseMenu = installPauseMenu({
   },
   onExit: () => {
     location.href = location.pathname
+  },
+})
+const mobile = createMobileControls({
+  campus: 'malaysia',
+  lookCanvas: canvas,
+  enableLook: () => !pauseMenu.isOpen(),
+  onLookDelta: (dx, dy) => {
+    angle += dx * 0.0056
+    pitch = T.MathUtils.clamp(pitch - dy * 0.0048, -0.75, 0.94)
+  },
+  onPinchDelta: (delta) => {
+    distance = T.MathUtils.clamp(distance - delta * 0.018, 1.4, 12)
   },
 })
 window.addEventListener('keydown', (e) => {
@@ -160,16 +184,31 @@ window.addEventListener('keydown', (e) => {
   if (/^Digit[1-9]$/.test(e.code)) buttons[+e.key - 1]?.click()
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
-window.addEventListener('blur', () => keys.clear())
-const canvas = renderer.domElement
+window.addEventListener('blur', () => {
+  keys.clear()
+  mobile.reset()
+})
 canvas.style.touchAction = 'none'
+let mouseDrag: { id: number; x: number; y: number } | null = null
 canvas.onpointerdown = (e) => {
-  if (!pauseMenu.isOpen()) canvas.setPointerCapture(e.pointerId)
+  if (e.pointerType !== 'mouse' || pauseMenu.isOpen()) return
+  mouseDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove = (e) => {
-  if (pauseMenu.isOpen() || !canvas.hasPointerCapture(e.pointerId)) return
-  angle += e.movementX * 0.004
-  pitch = T.MathUtils.clamp(pitch - e.movementY * 0.004, -0.75, 0.94)
+  if (e.pointerType !== 'mouse' || pauseMenu.isOpen() || !mouseDrag || e.pointerId !== mouseDrag.id) return
+  const dx = e.clientX - mouseDrag.x
+  const dy = e.clientY - mouseDrag.y
+  mouseDrag.x = e.clientX
+  mouseDrag.y = e.clientY
+  angle += dx * 0.004
+  pitch = T.MathUtils.clamp(pitch - dy * 0.004, -0.75, 0.94)
+}
+canvas.onpointerup = (e) => {
+  if (mouseDrag?.id === e.pointerId) mouseDrag = null
+}
+canvas.onpointercancel = (e) => {
+  if (mouseDrag?.id === e.pointerId) mouseDrag = null
 }
 canvas.onwheel = (e) => {
   if (!pauseMenu.isOpen()) distance = T.MathUtils.clamp(distance + e.deltaY * 0.005, 1.4, 12)
@@ -178,15 +217,32 @@ sunshine.set(-0.65, 1.35, 0.54).normalize()
 let last = 0
 renderer.setAnimationLoop((ms) => {
   pauseMenu.syncHudHidden(Boolean(hud.hidden))
+  mobile.setHidden(Boolean(hud.hidden) || pauseMenu.isOpen())
   if (pauseMenu.isOpen()) {
     last = ms
     return
   }
   const dt = Math.max(0, Math.min(0.1, (ms - last) / 1000))
   last = ms
-  const f = +keys.has('KeyW') - +keys.has('KeyS'),
-    s = +keys.has('KeyD') - +keys.has('KeyA')
-  const speed = keys.has('ShiftLeft') ? 5 : 2.35
+  const stick = mobile.getStick()
+  const f = T.MathUtils.clamp(+keys.has('KeyW') - +keys.has('KeyS') + stick.forward, -1, 1),
+    s = T.MathUtils.clamp(+keys.has('KeyD') - +keys.has('KeyA') + stick.side, -1, 1)
+  const running = keys.has('ShiftLeft') || (stick.active && (stick.sprinting || sprintLock))
+  const speed = running ? 5 : 2.35
+  mobile.setActions([
+    {
+      id: 'sprint',
+      label: '奔跑',
+      active: sprintLock || (stick.active && stick.sprinting),
+      onPress: () => {
+        sprintLock = !sprintLock
+      },
+    },
+  ])
+  const nextPrompt = mobile.isActive() ? formatMalaysiaMobilePrompt() : desktopPrompt
+  if (nextPrompt !== lastPrompt) {
+    footer.textContent = lastPrompt = nextPrompt
+  }
   const stride = (speed * dt) / Math.max(1, Math.hypot(f, s))
   const a = Math.cos(angle),
     b = Math.sin(angle)
