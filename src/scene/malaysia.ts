@@ -140,7 +140,6 @@ const buttons = stops.map(([label, a, b, heading, tilt]) => {
 })
 buttons[0].click()
 const keys = new Set<string>()
-let sprintLock = false
 const canvas = renderer.domElement
 const MY_WEATHER = ['晴天', '阵雨', '夜晚']
 const pauseMenu = installPauseMenu({
@@ -227,18 +226,8 @@ renderer.setAnimationLoop((ms) => {
   const stick = mobile.getStick()
   const f = T.MathUtils.clamp(+keys.has('KeyW') - +keys.has('KeyS') + stick.forward, -1, 1),
     s = T.MathUtils.clamp(+keys.has('KeyD') - +keys.has('KeyA') + stick.side, -1, 1)
-  const running = keys.has('ShiftLeft') || (stick.active && (stick.sprinting || sprintLock))
+  const running = keys.has('ShiftLeft') || (stick.active && stick.sprinting)
   const speed = running ? 5 : 2.35
-  mobile.setActions([
-    {
-      id: 'sprint',
-      label: '奔跑',
-      active: sprintLock || (stick.active && stick.sprinting),
-      onPress: () => {
-        sprintLock = !sprintLock
-      },
-    },
-  ])
   const nextPrompt = mobile.isActive() ? formatMalaysiaMobilePrompt() : desktopPrompt
   if (nextPrompt !== lastPrompt) {
     footer.textContent = lastPrompt = nextPrompt

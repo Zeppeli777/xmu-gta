@@ -7,6 +7,7 @@ export type MobileActionSlot = {
   id: string
   label: string
   variant?: 'primary' | 'danger' | 'neutral'
+  row?: 'core' | 'context'
   active?: boolean
   hold?: boolean
   onPress?: () => void
@@ -111,6 +112,11 @@ export function createMobileControls(opts: MobileControlsOptions): MobileControl
 
   const actionsDock = document.createElement('div')
   actionsDock.className = 'xmu-actions-dock'
+  const actionsContext = document.createElement('div')
+  actionsContext.className = 'xmu-actions-row xmu-actions-context'
+  const actionsCore = document.createElement('div')
+  actionsCore.className = 'xmu-actions-row xmu-actions-core'
+  actionsDock.append(actionsContext, actionsCore)
 
   const utilsDock = document.createElement('div')
   utilsDock.className = 'xmu-utils-dock'
@@ -253,7 +259,10 @@ export function createMobileControls(opts: MobileControlsOptions): MobileControl
 
   function setActions(actions: MobileActionSlot[]) {
     const key = actions
-      .map((a) => `${a.id}:${a.label}:${a.variant ?? 'neutral'}:${a.active ? 1 : 0}:${a.hold ? 1 : 0}`)
+      .map(
+        (a) =>
+          `${a.id}:${a.label}:${a.variant ?? 'neutral'}:${a.row ?? 'core'}:${a.active ? 1 : 0}:${a.hold ? 1 : 0}`,
+      )
       .join('|')
 
     // Always refresh callbacks so handlers see up-to-date state without tearing down held buttons.
@@ -273,7 +282,8 @@ export function createMobileControls(opts: MobileControlsOptions): MobileControl
       }
     }
 
-    const ordered: HTMLButtonElement[] = []
+    const contextEls: HTMLButtonElement[] = []
+    const coreEls: HTMLButtonElement[] = []
     for (const spec of actions) {
       let rec = actionRecords.get(spec.id)
       if (!rec) {
@@ -286,9 +296,11 @@ export function createMobileControls(opts: MobileControlsOptions): MobileControl
       rec.el.classList.toggle('is-primary', spec.variant === 'primary')
       rec.el.classList.toggle('is-danger', spec.variant === 'danger')
       rec.el.classList.toggle('is-on', Boolean(spec.active))
-      ordered.push(rec.el)
+      if (spec.row === 'context') contextEls.push(rec.el)
+      else coreEls.push(rec.el)
     }
-    actionsDock.replaceChildren(...ordered)
+    actionsContext.replaceChildren(...contextEls)
+    actionsCore.replaceChildren(...coreEls)
   }
 
   function setUtilities(utilities: MobileUtilitySlot[]) {

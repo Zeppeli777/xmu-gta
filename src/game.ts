@@ -165,7 +165,6 @@ let p = fresh(),
   pitch = -0.014,
   first = false,
   auto = false,
-  mobileSprintLock = false,
   mobileBrake = false,
   keys = new Set<string>(),
   timer = 0;
@@ -721,7 +720,7 @@ function frame(dt: number) {
   const stick = mobile.getStick();
   let forward = auto ? 1 : T.MathUtils.clamp(key("KeyW") - key("KeyS") + stick.forward, -1, 1),
     side = T.MathUtils.clamp(key("KeyD") - key("KeyA") + stick.side, -1, 1);
-  const running = !!key("ShiftLeft") || (stick.active && (stick.sprinting || mobileSprintLock));
+  const running = !!key("ShiftLeft") || (stick.active && stick.sprinting);
   const braking = key("Space") !== 0 || mobileBrake;
   const yawRate = (key("ArrowRight") - key("ArrowLeft")) * 1.85;
   p.yaw += yawRate * dt;
@@ -1136,48 +1135,41 @@ function frame(dt: number) {
     const actions: MobileActionSlot[] = [];
     if (busTick.riding) {
       actions.push(
-        { id: "bus-act", label: busDoorsOpen ? "下车" : "下车铃", variant: "primary", onPress: interact },
-        { id: "bus-cam", label: "视角", onPress: toggleCameraView },
+        { id: "bus-cam", label: "视角", row: "core", onPress: toggleCameraView },
+        { id: "bus-act", label: busDoorsOpen ? "下车" : "下车铃", variant: "primary", row: "core", onPress: interact },
       );
     } else if (p.ride) {
       actions.push(
-        { id: "brake", label: "刹车", variant: "danger", hold: true, onHoldChange: (h) => { mobileBrake = h; } },
-        { id: "uturn", label: "掉头", onPress: triggerUTurn },
-        { id: "dismount", label: "下车", variant: "primary", onPress: board },
+        { id: "dismount", label: "下车", variant: "primary", row: "context", onPress: board },
+        { id: "uturn", label: "掉头", row: "core", onPress: triggerUTurn },
+        { id: "brake", label: "刹车", variant: "danger", hold: true, row: "core", onHoldChange: (h) => { mobileBrake = h; } },
       );
     } else {
       if (openBusNear) {
-        actions.push({ id: "bus-board", label: "上车", variant: "primary", onPress: board });
+        actions.push({ id: "bus-board", label: "上车", variant: "primary", row: "context", onPress: board });
       } else if (caseOnGround) {
-        actions.push({ id: "recover-case", label: "找回行李", variant: "primary", onPress: recoverCase });
+        actions.push({ id: "recover-case", label: "找回行李", variant: "primary", row: "context", onPress: recoverCase });
       } else if ((exchange && !exchange.committed) || request >= 0) {
-        actions.push({ id: "cancel-exchange", label: "取消", variant: "danger", onPress: declineVolunteer });
+        actions.push({ id: "cancel-exchange", label: "取消", variant: "danger", row: "context", onPress: declineVolunteer });
       } else if (offerVolunteer) {
         actions.push(
-          { id: "decline-offer", label: "不用了", onPress: declineVolunteer },
-          { id: "accept-offer", label: "好呀", variant: "primary", onPress: interact },
+          { id: "decline-offer", label: "不用了", row: "context", onPress: declineVolunteer },
+          { id: "accept-offer", label: "好呀", variant: "primary", row: "context", onPress: interact },
         );
       } else if (p.status !== 3 && atDesk() && !deskWaiting) {
         actions.push({
           id: "desk-act",
           label: p.helper >= 0 ? "接回行李" : "办理报到",
           variant: "primary",
+          row: "context",
           onPress: interact,
         });
       } else if (nearBike && !bikeBlockReason) {
-        actions.push({ id: "bike-board", label: "骑车", variant: "primary", onPress: board });
+        actions.push({ id: "bike-board", label: "骑车", variant: "primary", row: "context", onPress: board });
       } else if (chatting) {
-        actions.push({ id: "chat", label: "打招呼", variant: "primary", onPress: interact });
+        actions.push({ id: "chat", label: "打招呼", variant: "primary", row: "context", onPress: interact });
       }
-      actions.push(
-        {
-          id: "sprint",
-          label: "跑",
-          active: mobileSprintLock || (stick.active && stick.sprinting),
-          onPress: () => { mobileSprintLock = !mobileSprintLock; },
-        },
-        { id: "jump", label: "跳", onPress: triggerJump },
-      );
+      actions.push({ id: "jump", label: "跳", row: "core", onPress: triggerJump });
     }
     mobile.setActions(actions);
     mobile.setUtilities([
